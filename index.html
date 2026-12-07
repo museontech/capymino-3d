@@ -4,14 +4,23 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CAPYMINO 3D — Squishy Cozy Grid Puzzle</title>
-    <script type="module" crossorigin src="./assets/index-Bn62Xw52.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BiiB64Kx.css">
+    <script type="module" crossorigin src="./assets/index-CiqchuHm.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-B8bxuJDo.css">
   </head>
   <body>
     <div id="app">
       <div id="stage-frame">
         <div id="canvas-wrap"></div>
         <div id="fx-layer"></div>
+
+        <!-- Global Canvas Drag-and-Drop Overlay for Instant 3D Swap -->
+        <div class="canvas-drop-overlay hidden" id="canvas-drop-overlay">
+          <div class="canvas-drop-card">
+            <div class="drop-ico">✨</div>
+            <div class="drop-title">Drop 3D Model Onto Any Buddy!</div>
+            <div class="drop-sub">Release over a specific animal to replace it, or empty floor to replace your selected target (.glb / .fbx / .obj)</div>
+          </div>
+        </div>
 
         <!-- Top-Left Cozy Brand + Level Progress -->
         <header class="hud-left">
@@ -36,13 +45,14 @@
 
         <!-- Top-Right Creature Theme Switcher + Recording Controls -->
         <div class="hud-right">
-          <div class="theme-switcher" title="Swap creature concept in 1 click!">
+          <div class="theme-switcher" title="Swap built-in creature concept in 1 click!">
             <button class="theme-btn active" data-theme="capybara">🍊 Capybaras</button>
             <button class="theme-btn" data-theme="corgi">🐶 Corgis</button>
             <button class="theme-btn" data-theme="frog">🐸 Frogs</button>
           </div>
 
-          <button class="btn-lab-hero" id="btn-open-lab">✨ 3D Lab</button>
+          <button class="btn-lab-hero" id="btn-open-lab" title="Import external 3D models to replace any animal">✨ 3D Lab</button>
+          <button class="btn-hud" id="btn-pet-mode" title="Pet Brush: sweep mouse to squish &amp; jiggle buddies [P]">🤚 Pet</button>
           <button class="btn-hud" id="btn-hint" title="Show golden hint [G]">💡 Hint</button>
           <button class="btn-hud" id="btn-autopack" title="Watch squishy Auto-Pack demo">▶ Auto</button>
           <button class="btn-hud" id="btn-viral" title="Toggle 9:16 vertical recording frame">🎥 9:16</button>
@@ -58,7 +68,7 @@
         <!-- Level Cleared Celebration Card -->
         <div class="win-banner hidden" id="win-banner">
           <div class="win-title" id="win-title">🍊 COZY PERFECT FIT!</div>
-          <div class="win-sub">Every squishy buddy is tucked snugly into the grid!</div>
+          <div class="win-sub">Click or sweep across any buddy to squish &amp; pet them!</div>
           <div class="win-actions">
             <button class="btn-win-primary" id="btn-win-next">Next Level →</button>
             <button class="btn-win-sec" id="btn-win-replay">Replay</button>
@@ -68,61 +78,85 @@
         <!-- Bottom Controls Bar -->
         <div class="bottom-hud">
           <div class="controls-bar">
-            <span><b>Drag</b> Move Buddy</span>
-            <span><b>Click / R / Right-Click / Wheel</b> Rotate 90°</span>
-            <span><b>G</b> Hint</span>
+            <span><b>Drag</b> Move</span>
+            <span><b>Click / R / Right-Click</b> Rotate or Poke</span>
+            <span><b>Hover / P</b> Squish &amp; Pet</span>
+            <span><b>Drop .GLB/.FBX</b> Swap 3D Animal</span>
             <span><b>H</b> Hide UI</span>
           </div>
         </div>
 
-        <!-- Custom 3D Creature Lab Drawer -->
+        <!-- Custom 3D Animal Replacement Lab Drawer -->
         <aside class="lab-drawer hidden" id="lab-drawer">
           <div class="drawer-head">
             <div>
-              <div class="drawer-title">✨ CUSTOM 3D BUDDY LAB</div>
-              <div class="drawer-sub">Drop any .GLB / .FBX / .OBJ creature onto the mat</div>
+              <div class="drawer-title">✨ CUSTOM 3D ANIMAL LAB</div>
+              <div class="drawer-sub">Import .GLB / .FBX / .OBJ models to replace any animal</div>
             </div>
             <button class="drawer-close" id="btn-close-lab">✕</button>
           </div>
 
           <div class="drawer-body">
-            <div class="active-pill">
-              Active Theme: <strong id="lab-active-theme">🍊 Capybaras</strong>
+            <div class="field-row">
+              <label class="field-label" for="custom-target-select">Replace Target</label>
+              <select class="lab-select" id="custom-target-select">
+                <option value="all">🎯 All Buddies on Board</option>
+                <option value="baby">🐣 1×1 Pocket Buddy Only</option>
+              </select>
             </div>
 
-            <div class="section-label">1-Click Swap Creature Concept</div>
-            <div class="pack-cards">
-              <button class="pack-card" data-pack="capybara">
-                <span>🍊 <b>Capybaras</b> — Onsen Yuzu &amp; Chill Loaf</span>
-              </button>
-              <button class="pack-card" data-pack="corgi">
-                <span>🐶 <b>Corgi Loaves</b> — Chonky Bread &amp; Fluffy Butts</span>
-              </button>
-              <button class="pack-card" data-pack="frog">
-                <span>🐸 <b>Frogs &amp; Axolotls</b> — Glossy Jelly &amp; Lotus</span>
-              </button>
-            </div>
-
-            <div class="section-label">Import Your Own 3D Creature</div>
             <div class="drop-zone" id="model-drop-zone">
               <div class="drop-ico">📦</div>
-              <div class="drop-text">Drag &amp; Drop 3D Model Here</div>
-              <div class="drop-sub">Replaces the 1×1 Pocket Buddy with squishy physics (.glb / .gltf / .fbx / .obj)</div>
+              <div class="drop-text">Drop External 3D Model (.GLB / .FBX / .OBJ)</div>
+              <div class="drop-sub">Or drag any 3D file directly onto an animal on the mat!</div>
               <input type="file" id="model-file-input" accept=".glb,.gltf,.fbx,.obj" hidden />
             </div>
 
-            <button class="btn-restore" id="btn-restore-model">↩️ Restore Built-in Pocket Buddy</button>
-            <div class="status-msg" id="lab-status">Drop any custom 3D animal, duck, or desk prop to fit it right into the grid!</div>
+            <div class="section-label">1-Click Test 3D Models</div>
+            <div class="sample-row">
+              <button class="sample-btn" data-sample="duck">🦆 Rubber Duck</button>
+              <button class="sample-btn" data-sample="alien">👽 3-Eye Alien</button>
+              <button class="sample-btn" data-sample="shiba">🐻 Mochi Shiba</button>
+            </div>
+
+            <div class="section-label">Custom 3D Fit &amp; Pose Tuning</div>
+            <div class="toggle-grid">
+              <button class="seg-btn active" data-style="squad" title="Place 1 crisp 3D model per grid cell on a jelly mat">🧩 Squad Pack</button>
+              <button class="seg-btn" data-style="stretch" title="Stretch 1 hero 3D model across the full shape">🥖 Long Squish</button>
+            </div>
+            <div class="toggle-grid">
+              <button class="seg-btn active" data-pose="upright" title="Stand upright facing slightly toward camera">🧍 Upright</button>
+              <button class="seg-btn" data-pose="flat" title="Lie flat top-down">😴 Lying Flat</button>
+            </div>
+
+            <div class="tune-row">
+              <button class="btn-tune" id="btn-custom-rot">🔄 Turn Front 90°</button>
+              <label class="scale-wrap">
+                <span>Size <strong id="custom-scale-val">1.05x</strong></span>
+                <input type="range" id="custom-scale-slider" min="0.7" max="1.65" step="0.05" value="1.05" />
+              </label>
+            </div>
+
+            <div class="section-label">Built-in Creature Themes</div>
+            <div class="pack-row-3">
+              <button class="pack-mini" data-pack="capybara">🍊 Capybaras</button>
+              <button class="pack-mini" data-pack="corgi">🐶 Corgis</button>
+              <button class="pack-mini" data-pack="frog">🐸 Frogs</button>
+            </div>
+
+            <button class="btn-restore" id="btn-restore-model">↩️ Restore All Built-in Animals</button>
+            <div class="status-msg" id="lab-status">Tip: Drag &amp; drop a .glb/.fbx file directly onto any single animal to swap just that buddy!</div>
           </div>
         </aside>
       </div>
 
-      <!-- Off-Canvas Studio Director Rail (outside 9:16 recording crop, or invisible-until-hover in landscape Clean Mode) -->
+      <!-- Off-Canvas Studio Director Rail (completely outside the 9:16 recording crop!) -->
       <aside class="studio-rail hidden" id="studio-rail" aria-label="Studio recording controls">
         <div class="rail-header">🎬 STUDIO</div>
         <button class="rail-btn rail-primary" id="rail-toggle-ui">👁️ Show UI [H]</button>
         <button class="rail-btn" id="rail-fullscreen">⛶ Fullscreen</button>
         <button class="rail-btn" id="rail-exit-viral">🖥️ Exit 9:16</button>
+        <button class="rail-btn" id="rail-pet">🤚 Pet Brush: OFF</button>
         <div class="rail-divider"></div>
         <div class="rail-sub">ANIMAL CONCEPT</div>
         <div class="rail-theme-row">
