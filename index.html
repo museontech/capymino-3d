@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CAPYMINO 3D — Squishy Cozy Grid Puzzle</title>
+    <script type="module" crossorigin src="./assets/index-Bn62Xw52.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BiiB64Kx.css">
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage-frame">
+        <div id="canvas-wrap"></div>
+        <div id="fx-layer"></div>
+
+        <!-- Top-Left Cozy Brand + Level Progress -->
+        <header class="hud-left">
+          <div class="brand-card">
+            <span class="brand-emoji" id="brand-emoji">🍊</span>
+            <div>
+              <div class="brand-title" id="brand-title">CAPYMINO 3D</div>
+              <div class="brand-sub" id="level-title">Level 1 · Morning Rug</div>
+            </div>
+          </div>
+
+          <div class="stat-row">
+            <div class="stat-pill"><span>🧩</span><strong id="hud-placed">0 / 5</strong></div>
+            <div class="stat-pill"><span>✨</span><strong id="hud-cells">0 / 16</strong></div>
+            <div class="level-nav">
+              <button class="mini-nav-btn" id="btn-prev-lvl" title="Previous level">◀</button>
+              <span id="hud-lvl-num">1 / 6</span>
+              <button class="mini-nav-btn" id="btn-next-lvl" title="Next level">▶</button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Top-Right Creature Theme Switcher + Recording Controls -->
+        <div class="hud-right">
+          <div class="theme-switcher" title="Swap creature concept in 1 click!">
+            <button class="theme-btn active" data-theme="capybara">🍊 Capybaras</button>
+            <button class="theme-btn" data-theme="corgi">🐶 Corgis</button>
+            <button class="theme-btn" data-theme="frog">🐸 Frogs</button>
+          </div>
+
+          <button class="btn-lab-hero" id="btn-open-lab">✨ 3D Lab</button>
+          <button class="btn-hud" id="btn-hint" title="Show golden hint [G]">💡 Hint</button>
+          <button class="btn-hud" id="btn-autopack" title="Watch squishy Auto-Pack demo">▶ Auto</button>
+          <button class="btn-hud" id="btn-viral" title="Toggle 9:16 vertical recording frame">🎥 9:16</button>
+          <button class="btn-hud" id="btn-hide-ui" title="Hide all buttons &amp; HUD for clean recording [H]">👁️ Hide UI</button>
+          <button class="btn-hud" id="btn-fullscreen" title="Toggle Fullscreen">⛶ Full</button>
+          <button class="btn-hud" id="btn-reset" title="Reset puzzle">🔄</button>
+          <button class="btn-hud" id="btn-mute" title="Toggle cozy audio">🔊</button>
+        </div>
+
+        <!-- Toast Banner -->
+        <div class="toast-banner hidden" id="toast-banner"></div>
+
+        <!-- Level Cleared Celebration Card -->
+        <div class="win-banner hidden" id="win-banner">
+          <div class="win-title" id="win-title">🍊 COZY PERFECT FIT!</div>
+          <div class="win-sub">Every squishy buddy is tucked snugly into the grid!</div>
+          <div class="win-actions">
+            <button class="btn-win-primary" id="btn-win-next">Next Level →</button>
+            <button class="btn-win-sec" id="btn-win-replay">Replay</button>
+          </div>
+        </div>
+
+        <!-- Bottom Controls Bar -->
+        <div class="bottom-hud">
+          <div class="controls-bar">
+            <span><b>Drag</b> Move Buddy</span>
+            <span><b>Click / R / Right-Click / Wheel</b> Rotate 90°</span>
+            <span><b>G</b> Hint</span>
+            <span><b>H</b> Hide UI</span>
+          </div>
+        </div>
+
+        <!-- Custom 3D Creature Lab Drawer -->
+        <aside class="lab-drawer hidden" id="lab-drawer">
+          <div class="drawer-head">
+            <div>
+              <div class="drawer-title">✨ CUSTOM 3D BUDDY LAB</div>
+              <div class="drawer-sub">Drop any .GLB / .FBX / .OBJ creature onto the mat</div>
+            </div>
+            <button class="drawer-close" id="btn-close-lab">✕</button>
+          </div>
+
+          <div class="drawer-body">
+            <div class="active-pill">
+              Active Theme: <strong id="lab-active-theme">🍊 Capybaras</strong>
+            </div>
+
+            <div class="section-label">1-Click Swap Creature Concept</div>
+            <div class="pack-cards">
+              <button class="pack-card" data-pack="capybara">
+                <span>🍊 <b>Capybaras</b> — Onsen Yuzu &amp; Chill Loaf</span>
+              </button>
+              <button class="pack-card" data-pack="corgi">
+                <span>🐶 <b>Corgi Loaves</b> — Chonky Bread &amp; Fluffy Butts</span>
+              </button>
+              <button class="pack-card" data-pack="frog">
+                <span>🐸 <b>Frogs &amp; Axolotls</b> — Glossy Jelly &amp; Lotus</span>
+              </button>
+            </div>
+
+            <div class="section-label">Import Your Own 3D Creature</div>
+            <div class="drop-zone" id="model-drop-zone">
+              <div class="drop-ico">📦</div>
+              <div class="drop-text">Drag &amp; Drop 3D Model Here</div>
+              <div class="drop-sub">Replaces the 1×1 Pocket Buddy with squishy physics (.glb / .gltf / .fbx / .obj)</div>
+              <input type="file" id="model-file-input" accept=".glb,.gltf,.fbx,.obj" hidden />
+            </div>
+
+            <button class="btn-restore" id="btn-restore-model">↩️ Restore Built-in Pocket Buddy</button>
+            <div class="status-msg" id="lab-status">Drop any custom 3D animal, duck, or desk prop to fit it right into the grid!</div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Off-Canvas Studio Director Rail (outside 9:16 recording crop, or invisible-until-hover in landscape Clean Mode) -->
+      <aside class="studio-rail hidden" id="studio-rail" aria-label="Studio recording controls">
+        <div class="rail-header">🎬 STUDIO</div>
+        <button class="rail-btn rail-primary" id="rail-toggle-ui">👁️ Show UI [H]</button>
+        <button class="rail-btn" id="rail-fullscreen">⛶ Fullscreen</button>
+        <button class="rail-btn" id="rail-exit-viral">🖥️ Exit 9:16</button>
+        <div class="rail-divider"></div>
+        <div class="rail-sub">ANIMAL CONCEPT</div>
+        <div class="rail-theme-row">
+          <button class="rail-ico-btn active" data-rail-theme="capybara" title="Capybaras">🍊</button>
+          <button class="rail-ico-btn" data-rail-theme="corgi" title="Corgis">🐶</button>
+          <button class="rail-ico-btn" data-rail-theme="frog" title="Frogs &amp; Axolotls">🐸</button>
+        </div>
+        <div class="rail-sub">OFF-CAMERA ACTIONS</div>
+        <div class="rail-grid-2">
+          <button class="rail-mini-btn" id="rail-hint">💡 Hint</button>
+          <button class="rail-mini-btn" id="rail-auto">▶ Auto</button>
+          <button class="rail-mini-btn" id="rail-prev">◀ Lvl</button>
+          <button class="rail-mini-btn" id="rail-next">Lvl ▶</button>
+        </div>
+        <button class="rail-mini-btn" id="rail-reset">🔄 Reset Level</button>
+      </aside>
+    </div>
+
+  </body>
+</html>
