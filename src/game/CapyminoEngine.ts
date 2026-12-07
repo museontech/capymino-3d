@@ -110,10 +110,10 @@ export class CapyminoEngine {
   private activeCustomModel: THREE.Object3D | null = null;
   private activeCustomName: string | null = null;
   public customTarget = 'all'; // 'all' | 'baby' | pieceId
-  public customStyle: CustomModelStyle = 'squad';
-  public customPose: CustomModelPose = 'upright';
+  public customStyle: CustomModelStyle = 'plush';
+  public customPose: CustomModelPose = 'cozy';
   public customRotDeg = 0;
-  public customScale = 1.05;
+  public customScale = 1.0;
 
   // Dragging & pointer state
   private raycaster = new THREE.Raycaster();

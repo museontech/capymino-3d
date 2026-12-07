@@ -1,7 +1,7 @@
 import './styles.css';
 import { audio } from './game/audio';
 import { CapyminoEngine } from './game/CapyminoEngine';
-import { buildSampleCustom3D, loadCustom3DFile } from './game/modelLoader';
+import { buildSampleCustom3D, loadCustom3DFile, Sample3DKind } from './game/modelLoader';
 import {
   AnimalTheme,
   CustomModelPose,
@@ -281,20 +281,25 @@ async function handleCustomFile(file: File, dropPoint?: { x: number; y: number }
     } else {
       engine.applyCustomModel(model, label);
     }
-    setLabStatus(`Applied "${label}"! Try dragging, petting, or toggling Squad / Long Squish!`, 'ok');
+    setLabStatus(`Applied "${label}"! Try Plush / Squad / Hero styles or Turn Front 90°!`, 'ok');
   } catch (err) {
     setLabStatus(`Load failed: ${(err as Error).message}`, 'err');
   }
 }
 
-// 1-Click Built-in 3D Sample Swaps (Duck / Alien / Shiba)
+// 1-Click Built-in 3D Character Swaps (Duck / Shiba / Panda / Alien)
 for (const btn of sampleBtns) {
   btn.addEventListener('click', () => {
-    const kind = btn.dataset.sample as 'duck' | 'alien' | 'shiba';
-    const names = { duck: 'Rubber Duck', alien: '3-Eye Alien', shiba: 'Mochi Shiba' };
+    const kind = btn.dataset.sample as Sample3DKind;
+    const names: Record<Sample3DKind, string> = {
+      duck: 'Bath Duck',
+      shiba: 'Mochi Shiba',
+      panda: 'Bamboo Panda',
+      alien: 'Toy Alien',
+    };
     const model = buildSampleCustom3D(kind);
     engine.applyCustomModel(model, names[kind]);
-    setLabStatus(`Swapped with 3D "${names[kind]}"! You can also drop any .GLB / .FBX file.`, 'ok');
+    setLabStatus(`Swapped with 3D "${names[kind]}"! Try switching Plush / Squad / Hero styles.`, 'ok');
   });
 }
 

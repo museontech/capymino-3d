@@ -529,8 +529,14 @@ body,
   color: #fff7e6;
 }
 
-.sample-row,
-.pack-row-3 {
+.sample-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.pack-row-3,
+.toggle-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 5px;

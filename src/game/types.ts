@@ -4,8 +4,8 @@ export type AnimalTheme = 'capybara' | 'corgi' | 'frog';
 
 export type ExpressionState = 'idle' | 'grabbed' | 'happy' | 'angry';
 
-export type CustomModelStyle = 'squad' | 'stretch';
-export type CustomModelPose = 'upright' | 'flat';
+export type CustomModelStyle = 'plush' | 'squad' | 'showcase';
+export type CustomModelPose = 'cozy' | 'flat' | 'upright';
 
 export type CellCoord = [number, number]; // [col, row]
 

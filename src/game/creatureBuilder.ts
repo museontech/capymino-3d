@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AnimalTheme, CellCoord, CustomModelConfig, ExpressionState } from './types';
+import { extractModelSwatches } from './modelLoader';
 
 export interface CreatureVisual {
   root: THREE.Group;
@@ -645,9 +646,10 @@ export function buildCreatureVisual(
   };
 
   /**
-   * Full Meshy / external 3D model replacement across ANY polyomino shape!
-   * - `squad`: places crisp custom 3D models on EVERY cell of the polyomino connected by a soft glowing jelly cushion
-   * - `stretch`: stretches/fits ONE hero custom 3D model cleanly across the piece's footprint!
+   * High-craft external / 1-click 3D model replacement across ANY polyomino shape!
+   * - `plush` (default): seamless silky capsule-bridged color-matched mochi plush body + 3D hero cleanly nestled at the head!
+   * - `squad`: thick rounded pastel macaron cloud-cushion + Hero Leader & lively smaller Chibi Buddies on every cell!
+   * - `showcase`: rounded pastel macaron cushion + ONE full-size, zero-distortion 3D Hero Figurine anchored on the central cell!
    */
   const setCustomModel = (config: CustomModelConfig | null) => {
     while (customSlot.children.length > 0) {
@@ -660,103 +662,223 @@ export function buildCreatureVisual(
     }
 
     const { model, style, pose, rotDeg, scale: userScale } = config;
+    const swatches = extractModelSwatches(model);
+    const sw = swatches[variantIndex % swatches.length];
 
     // Pre-measure raw model dimensions once
     const sample = model.clone(true);
     const rawBox = new THREE.Box3().setFromObject(sample);
     const rawSize = new THREE.Vector3();
-    const rawCenter = new THREE.Vector3();
     rawBox.getSize(rawSize);
-    rawBox.getCenter(rawCenter);
     const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
 
-    const makeNormalizedClone = (targetSpanX: number, targetSpanZ: number, uniform: boolean) => {
-      const wrapper = new THREE.Group();
-      const inner = model.clone(true);
-      const baseScale = (Math.min(targetSpanX, targetSpanZ) / maxDim) * userScale;
+    // Camera-friendly face-up tilt angle (camera is ~80 deg overhead from +Z):
+    // Negative X rotation tilts a standard +Z-facing glTF/Meshy character's face UP toward the camera!
+    const poseRad =
+      pose === 'flat' ? -1.36 : pose === 'upright' ? -0.36 : -0.94;
 
-      if (uniform) {
-        inner.scale.setScalar(baseScale);
-      } else {
-        const sx = (targetSpanX / Math.max(rawSize.x, 0.001)) * 0.9 * userScale;
-        const sz = (targetSpanZ / Math.max(rawSize.z, 0.001)) * 0.9 * userScale;
-        const sy = Math.min(sx, sz) * 0.95;
-        inner.scale.set(sx, sy, sz);
-      }
+    const makeNormalizedModel = (
+      targetSpan: number,
+      baseY: number,
+      alignYawRad: number
+    ) => {
+      const outer = new THREE.Group();
+      outer.rotation.y = alignYawRad;
 
-      // Apply pose (Upright tilted slightly toward overhead camera OR Lying Flat)
       const poseHolder = new THREE.Group();
-      poseHolder.add(inner);
-      if (pose === 'flat') {
-        poseHolder.rotation.x = -Math.PI / 2;
-      } else {
-        // Subtle 18-deg cozy tilt toward the overhead viewer so faces read clearly!
-        poseHolder.rotation.x = -0.32;
-      }
-      poseHolder.rotation.y = THREE.MathUtils.degToRad(rotDeg);
+      poseHolder.rotation.x = poseRad;
 
-      // Recompute grounded bounding box after pose + scale
+      const inner = model.clone(true);
+      const s = (targetSpan / maxDim) * userScale;
+      inner.scale.setScalar(s);
+      // Spin around the model's OWN vertical axis first so "Turn Front 90°" fixes any backwards/sideways Meshy export!
+      inner.rotation.y = THREE.MathUtils.degToRad(rotDeg);
+
+      poseHolder.add(inner);
       poseHolder.updateMatrixWorld(true);
       const postBox = new THREE.Box3().setFromObject(poseHolder);
       const postCenter = new THREE.Vector3();
       postBox.getCenter(postCenter);
-      poseHolder.position.set(-postCenter.x, -postBox.min.y + 0.09, -postCenter.z);
+      poseHolder.position.set(-postCenter.x, -postBox.min.y + baseY, -postCenter.z);
 
-      wrapper.add(poseHolder);
-      return wrapper;
+      outer.add(poseHolder);
+      return outer;
     };
 
-    // Soft glowing translucent jelly base pad so the polyomino silhouette stays 100% crisp!
-    const jellyPadMat = new THREE.MeshStandardMaterial({
-      color: pal.belly,
-      roughness: 0.35,
-      metalness: 0.02,
-      transparent: true,
-      opacity: 0.86,
-    });
+    // Helper: silky continuous capsule-bridged plush cushion or mochi body matching the exact polyomino footprint
+    const addSmoothPolyominoForm = (
+      mat: THREE.Material,
+      radius: number,
+      heightScale: number,
+      yCenter: number,
+      tuckHeadCell = false
+    ) => {
+      const sphereGeo = new THREE.SphereGeometry(1, 22, 16);
+      coords.forEach((pt, idx) => {
+        const isTuckedHead = tuckHeadCell && idx === headIdx;
+        const r = isTuckedHead ? radius * 0.84 : radius;
+        const h = isTuckedHead ? r * heightScale * 0.72 : r * heightScale;
+        const m = new THREE.Mesh(sphereGeo, mat);
+        m.position.set(pt.x, isTuckedHead ? yCenter - 0.04 : yCenter, pt.z);
+        m.scale.set(r, h, r);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        customSlot.add(m);
+      });
 
-    if (localCells.length === 1) {
-      const m = makeNormalizedClone(0.92, 0.92, true);
-      customSlot.add(m);
-    } else if (style === 'stretch') {
-      // Soft jelly silhouette pad underneath
-      for (const pt of coords) {
-        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.46, 0.12, 18), jellyPadMat);
-        pad.position.set(pt.x, 0.07, pt.z);
-        pad.receiveShadow = true;
-        customSlot.add(pad);
-      }
-      const spanX = Math.max(1, maxX - minX + 1) * CELL_SIZE;
-      const spanZ = Math.max(1, maxZ - minZ + 1) * CELL_SIZE;
-      const hero = makeNormalizedClone(spanX * 0.92, spanZ * 0.92, false);
-      customSlot.add(hero);
-    } else {
-      // SQUAD PACK: 1 crisp Meshy 3D buddy per tile + smooth pastel jelly connecting base!
-      for (const pt of coords) {
-        const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.47, 0.12, 18), jellyPadMat);
-        pad.position.set(pt.x, 0.07, pt.z);
-        pad.receiveShadow = true;
-        customSlot.add(pad);
-
-        const buddy = makeNormalizedClone(0.84, 0.84, true);
-        buddy.position.set(pt.x, 0.05, pt.z);
-        customSlot.add(buddy);
-      }
+      const bridgeGeo = new THREE.CapsuleGeometry(radius, CELL_SIZE, 12, 20);
       for (const pt of coords) {
         for (const [dc, dr] of [[1, 0], [0, 1]] as [number, number][]) {
           const nb = coordKey.get(`${pt.c + dc},${pt.r + dr}`);
           if (!nb) continue;
-          const bridge = new THREE.Mesh(
-            new THREE.BoxGeometry(dc ? CELL_SIZE : 0.72, 0.11, dr ? CELL_SIZE : 0.72),
-            jellyPadMat
-          );
-          bridge.position.set((pt.x + nb.x) * 0.5, 0.07, (pt.z + nb.z) * 0.5);
-          customSlot.add(bridge);
+          const horizX = dc !== 0;
+          const b = new THREE.Mesh(bridgeGeo, mat);
+          b.position.set((pt.x + nb.x) * 0.5, yCenter, (pt.z + nb.z) * 0.5);
+          b.rotation.set(horizX ? 0 : Math.PI / 2, 0, horizX ? Math.PI / 2 : 0);
+          b.scale.set(horizX ? heightScale : 1, 1, horizX ? 1 : heightScale);
+          b.castShadow = true;
+          b.receiveShadow = true;
+          customSlot.add(b);
+        }
+        // Fill 2x2 center dimple smoothly
+        const right = coordKey.get(`${pt.c + 1},${pt.r}`);
+        const down = coordKey.get(`${pt.c},${pt.r + 1}`);
+        const diag = coordKey.get(`${pt.c + 1},${pt.r + 1}`);
+        if (right && down && diag) {
+          const fill = new THREE.Mesh(sphereGeo, mat);
+          fill.position.set((pt.x + diag.x) * 0.5, yCenter, (pt.z + diag.z) * 0.5);
+          fill.scale.set(CELL_SIZE * 0.57, radius * heightScale, CELL_SIZE * 0.57);
+          fill.castShadow = true;
+          fill.receiveShadow = true;
+          customSlot.add(fill);
         }
       }
+    };
+
+    const plushBodyMat = new THREE.MeshStandardMaterial({
+      color: sw.body,
+      roughness: 0.46,
+      metalness: 0.02,
+      envMapIntensity: 0.65,
+    });
+    const plushBellyMat = new THREE.MeshStandardMaterial({
+      color: sw.belly,
+      roughness: 0.55,
+      envMapIntensity: 0.55,
+    });
+    const scarfMat = new THREE.MeshStandardMaterial({
+      color: sw.scarf,
+      roughness: 0.48,
+      metalness: 0.03,
+    });
+    const cushionMat = new THREE.MeshStandardMaterial({
+      color: sw.cushion,
+      roughness: 0.72,
+      metalness: 0.01,
+      envMapIntensity: 0.35,
+    });
+
+    if (style === 'plush') {
+      if (localCells.length === 1) {
+        // 1x1 Pocket Hero: cozy pastel soft mat + big proud 3D buddy looking right at camera!
+        const matDisk = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 14), cushionMat);
+        matDisk.scale.set(0.45, 0.09, 0.45);
+        matDisk.position.set(0, 0.06, 0);
+        matDisk.receiveShadow = true;
+        customSlot.add(matDisk);
+
+        const hero = makeNormalizedModel(1.06, 0.07, -headYaw);
+        customSlot.add(hero);
+      } else {
+        // Multi-cell Plush Buddy: silky color-matched continuous mochi body + cute scarf + fluffy tail + 3D Hero at head!
+        addSmoothPolyominoForm(plushBodyMat, 0.445, 0.64, 0.27, true);
+
+        // Cute sleek plush collar/scarf bridging the 3D Hero cleanly into the mochi body
+        const neck = new THREE.Group();
+        neck.position.set(
+          headPt.x - headDir[0] * 0.28,
+          0.25,
+          headPt.z - headDir[1] * 0.28
+        );
+        neck.rotation.y = -headYaw;
+        const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.056, 10, 22), scarfMat);
+        scarfRing.scale.set(1.06, 0.76, 1.0);
+        scarfRing.castShadow = true;
+        neck.add(scarfRing);
+        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), scarfMat);
+        knot.position.set(0, 0.22, 0.02);
+        neck.add(knot);
+        customSlot.add(neck);
+
+        // Cute matching fluffy pom-pom tail at the back cell!
+        const tailPom = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), plushBellyMat);
+        tailPom.position.set(
+          tailPt.x + tailDir[0] * 0.44,
+          0.26,
+          tailPt.z + tailDir[1] * 0.44
+        );
+        tailPom.castShadow = true;
+        customSlot.add(tailPom);
+
+        // Subtle stubby plush feet peeking near tail/body sides
+        const tailAlign = new THREE.Group();
+        tailAlign.position.set(tailPt.x, 0.14, tailPt.z);
+        tailAlign.rotation.y = -tailYaw;
+        for (const sx of [-1, 1]) {
+          const paw = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), plushBellyMat);
+          paw.scale.set(0.85, 0.62, 1.15);
+          paw.position.set(sx * 0.26, 0, -0.32);
+          tailAlign.add(paw);
+        }
+        customSlot.add(tailAlign);
+
+        // Mount the 3D Hero cleanly at the head cell, aligned outward & gazing right up at camera!
+        const hero = makeNormalizedModel(1.08, 0.16, -headYaw);
+        hero.position.set(headPt.x + headDir[0] * 0.05, 0, headPt.z + headDir[1] * 0.05);
+        customSlot.add(hero);
+      }
+    } else if (style === 'squad') {
+      // Cozy Squad: plump rounded pastel macaron cloud-cushion + Hero Leader & playful smaller Chibi Buddies!
+      addSmoothPolyominoForm(cushionMat, 0.46, 0.34, 0.12, false);
+
+      coords.forEach((pt, idx) => {
+        const isLeader = idx === headIdx;
+        const span = isLeader ? 0.96 : 0.78;
+        const playfulYaw = isLeader ? 0 : (idx % 2 === 0 ? 1 : -1) * 0.18;
+        const buddy = makeNormalizedModel(span, 0.19, playfulYaw);
+        buddy.position.set(pt.x, 0, pt.z);
+        customSlot.add(buddy);
+      });
+    } else {
+      // Single Hero Showcase: rounded macaron cushion covering exact cells + ONE big zero-distortion 3D Hero!
+      addSmoothPolyominoForm(cushionMat, 0.46, 0.34, 0.12, false);
+
+      // Find the grid cell closest to the geometric centroid so the hero ALWAYS sits squarely on a real cell!
+      let anchor = coords[0];
+      let bestDist = Infinity;
+      for (const pt of coords) {
+        const d = pt.x * pt.x + pt.z * pt.z;
+        if (d < bestDist) {
+          bestDist = d;
+          anchor = pt;
+        }
+      }
+
+      // Cute quilted button dots sitting cleanly ON TOP of secondary cushion cells so exact shape reads crisply!
+      for (const pt of coords) {
+        if (pt === anchor) continue;
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 10), scarfMat);
+        dot.scale.set(1, 0.34, 1);
+        dot.position.set(pt.x, 0.285, pt.z);
+        customSlot.add(dot);
+      }
+
+      const heroSpan = localCells.length === 1 ? 1.08 : 1.34;
+      const hero = makeNormalizedModel(heroSpan, 0.19, 0);
+      hero.position.set(anchor.x, 0, anchor.z);
+      customSlot.add(hero);
     }
 
-    // Ensure raycasting picks up all custom meshes smoothly
     customSlot.visible = true;
     bodyGroup.visible = false;
   };
