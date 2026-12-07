@@ -1,12 +1,20 @@
 import './styles.css';
 import { audio } from './game/audio';
 import { CapyminoEngine } from './game/CapyminoEngine';
-import { loadCustom3DFile } from './game/modelLoader';
-import { AnimalTheme, HudSnapshot, THEME_META } from './game/types';
+import { buildSampleCustom3D, loadCustom3DFile } from './game/modelLoader';
+import {
+  AnimalTheme,
+  CustomModelPose,
+  CustomModelStyle,
+  HudSnapshot,
+  THEME_META,
+} from './game/types';
 
 const app = document.getElementById('app')!;
+const stageFrame = document.getElementById('stage-frame')!;
 const canvasWrap = document.getElementById('canvas-wrap')!;
 const fxLayer = document.getElementById('fx-layer')!;
+const canvasDropOverlay = document.getElementById('canvas-drop-overlay')!;
 
 const brandEmoji = document.getElementById('brand-emoji')!;
 const brandTitle = document.getElementById('brand-title')!;
@@ -30,12 +38,19 @@ const railThemeBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[
 const btnOpenLab = document.getElementById('btn-open-lab')!;
 const btnCloseLab = document.getElementById('btn-close-lab')!;
 const labDrawer = document.getElementById('lab-drawer')!;
-const labActiveTheme = document.getElementById('lab-active-theme')!;
+const customTargetSelect = document.getElementById('custom-target-select') as HTMLSelectElement;
 const modelDropZone = document.getElementById('model-drop-zone')!;
 const modelFileInput = document.getElementById('model-file-input') as HTMLInputElement;
+const sampleBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sample]'));
+const styleBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-style]'));
+const poseBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pose]'));
+const btnCustomRot = document.getElementById('btn-custom-rot')!;
+const customScaleSlider = document.getElementById('custom-scale-slider') as HTMLInputElement;
+const customScaleVal = document.getElementById('custom-scale-val')!;
 const btnRestoreModel = document.getElementById('btn-restore-model')!;
 const labStatus = document.getElementById('lab-status')!;
 
+const btnPetMode = document.getElementById('btn-pet-mode')!;
 const btnHint = document.getElementById('btn-hint')!;
 const btnAutoPack = document.getElementById('btn-autopack')!;
 const btnViral = document.getElementById('btn-viral')!;
@@ -48,6 +63,7 @@ const studioRail = document.getElementById('studio-rail')!;
 const railToggleUi = document.getElementById('rail-toggle-ui')!;
 const railFullscreen = document.getElementById('rail-fullscreen')!;
 const railExitViral = document.getElementById('rail-exit-viral')!;
+const railPet = document.getElementById('rail-pet')!;
 const railHint = document.getElementById('rail-hint')!;
 const railAuto = document.getElementById('rail-auto')!;
 const railPrev = document.getElementById('rail-prev')!;
@@ -55,6 +71,7 @@ const railNext = document.getElementById('rail-next')!;
 const railReset = document.getElementById('rail-reset')!;
 
 let uiHidden = false;
+let lastPiecesKey = '';
 
 const engine = new CapyminoEngine(canvasWrap, fxLayer, renderHud);
 engine.start();
@@ -79,6 +96,9 @@ function syncStudioControls() {
   railToggleUi.classList.toggle('rail-primary', uiHidden);
   railFullscreen.textContent = isFull ? '⛶ Exit Full' : '⛶ Fullscreen';
   railFullscreen.classList.toggle('active', isFull);
+
+  railPet.textContent = engine.petMode ? '🤚 Pet Brush: ON' : '🤚 Pet Brush: OFF';
+  railPet.classList.toggle('active', engine.petMode);
 
   studioRail.classList.toggle('hidden', !isViral && !uiHidden);
 }
@@ -106,7 +126,7 @@ async function toggleFullscreen() {
       else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
     }
   } catch {
-    // Graceful fallback
+    // ignore
   } finally {
     syncStudioControls();
     setTimeout(() => engine.onResize(), 100);
@@ -123,11 +143,32 @@ function renderHud(snap: HudSnapshot) {
   hudLvlNum.textContent = `${snap.levelIndex + 1} / ${snap.totalLevels}`;
   btnMute.textContent = snap.muted ? '🔇' : '🔊';
   btnViral.classList.toggle('active', snap.viralMode);
-  labActiveTheme.textContent = `${meta.emoji} ${meta.shortLabel}`;
+  btnPetMode.classList.toggle('active', snap.petMode);
   document.title = `${meta.brandTitle} — ${meta.tagline}`;
 
   themeBtns.forEach((b) => b.classList.toggle('active', b.dataset.theme === snap.theme));
   railThemeBtns.forEach((b) => b.classList.toggle('active', b.dataset.railTheme === snap.theme));
+  styleBtns.forEach((b) => b.classList.toggle('active', b.dataset.style === snap.customStyle));
+  poseBtns.forEach((b) => b.classList.toggle('active', b.dataset.pose === snap.customPose));
+  customScaleVal.textContent = `${snap.customScale.toFixed(2)}x`;
+  railPet.textContent = snap.petMode ? '🤚 Pet Brush: ON' : '🤚 Pet Brush: OFF';
+  railPet.classList.toggle('active', snap.petMode);
+
+  // Sync target piece selector when level or custom assignments change
+  const piecesKey = snap.piecesList.map((p) => `${p.id}:${p.customName ?? ''}`).join('|');
+  if (piecesKey !== lastPiecesKey) {
+    lastPiecesKey = piecesKey;
+    const opts = [
+      `<option value="all">🎯 All Buddies on Board (${snap.totalPieces})</option>`,
+      `<option value="baby">🐣 1×1 Pocket Buddy Only</option>`,
+      ...snap.piecesList.map(
+        (p) =>
+          `<option value="${p.id}">🧩 ${p.label} (${p.cells} tiles)${p.customName ? ` · [${p.customName}]` : ''}</option>`
+      ),
+    ];
+    customTargetSelect.innerHTML = opts.join('');
+  }
+  customTargetSelect.value = snap.customTarget;
 
   if (snap.toastText) {
     toastBanner.textContent = snap.toastText;
@@ -151,12 +192,13 @@ for (const btn of railThemeBtns) {
   btn.addEventListener('click', () => engine.setTheme(btn.dataset.railTheme as AnimalTheme));
 }
 
-// Level & Gameplay buttons
+// Gameplay & Studio buttons
 btnPrevLvl.addEventListener('click', () => engine.prevLevel());
 btnNextLvl.addEventListener('click', () => engine.nextLevel());
 btnWinNext.addEventListener('click', () => engine.nextLevel());
 btnWinReplay.addEventListener('click', () => engine.resetLevel());
 
+btnPetMode.addEventListener('click', () => engine.setPetMode(!engine.petMode));
 btnHint.addEventListener('click', () => engine.triggerHint());
 btnAutoPack.addEventListener('click', () => engine.toggleAutoPack());
 btnReset.addEventListener('click', () => engine.resetLevel());
@@ -176,7 +218,6 @@ btnViral.addEventListener('click', () => {
 btnHideUi.addEventListener('click', () => setUiHidden(!uiHidden));
 btnFullscreen.addEventListener('click', () => toggleFullscreen());
 
-// Off-canvas Studio Rail bindings
 railToggleUi.addEventListener('click', () => setUiHidden(!uiHidden));
 railFullscreen.addEventListener('click', () => toggleFullscreen());
 railExitViral.addEventListener('click', () => {
@@ -187,15 +228,42 @@ railExitViral.addEventListener('click', () => {
     requestAnimationFrame(() => engine.onResize());
   }
 });
+railPet.addEventListener('click', () => engine.setPetMode(!engine.petMode));
 railHint.addEventListener('click', () => engine.triggerHint());
 railAuto.addEventListener('click', () => engine.toggleAutoPack());
 railPrev.addEventListener('click', () => engine.prevLevel());
 railNext.addEventListener('click', () => engine.nextLevel());
 railReset.addEventListener('click', () => engine.resetLevel());
 
-// Lab Drawer
+// 3D Lab Drawer & External 3D Model Import
 btnOpenLab.addEventListener('click', () => labDrawer.classList.toggle('hidden'));
 btnCloseLab.addEventListener('click', () => labDrawer.classList.add('hidden'));
+
+customTargetSelect.addEventListener('change', () => {
+  engine.updateCustomSettings({ target: customTargetSelect.value });
+});
+
+for (const btn of styleBtns) {
+  btn.addEventListener('click', () => {
+    engine.updateCustomSettings({ style: btn.dataset.style as CustomModelStyle });
+  });
+}
+
+for (const btn of poseBtns) {
+  btn.addEventListener('click', () => {
+    engine.updateCustomSettings({ pose: btn.dataset.pose as CustomModelPose });
+  });
+}
+
+btnCustomRot.addEventListener('click', () => {
+  engine.updateCustomSettings({ rotDelta: 90 });
+});
+
+customScaleSlider.addEventListener('input', () => {
+  const v = Number(customScaleSlider.value);
+  customScaleVal.textContent = `${v.toFixed(2)}x`;
+  engine.updateCustomSettings({ scale: v });
+});
 
 function setLabStatus(text: string, kind: 'normal' | 'ok' | 'err' = 'normal') {
   labStatus.textContent = text;
@@ -203,16 +271,31 @@ function setLabStatus(text: string, kind: 'normal' | 'ok' | 'err' = 'normal') {
   if (kind !== 'normal') labStatus.classList.add(kind);
 }
 
-async function handleCustomFile(file: File) {
-  setLabStatus(`Loading ${file.name}...`);
+async function handleCustomFile(file: File, dropPoint?: { x: number; y: number }) {
+  setLabStatus(`Loading 3D model "${file.name}"...`);
   try {
     const model = await loadCustom3DFile(file);
     const label = file.name.replace(/\.[^.]+$/, '');
-    engine.setCustomCreatureModel(model, label);
-    setLabStatus(`Dropped "${label}" onto the 1×1 Pocket Buddy! Drag it into the grid!`, 'ok');
+    if (dropPoint) {
+      engine.applyCustomModelAtPoint(model, label, dropPoint.x, dropPoint.y);
+    } else {
+      engine.applyCustomModel(model, label);
+    }
+    setLabStatus(`Applied "${label}"! Try dragging, petting, or toggling Squad / Long Squish!`, 'ok');
   } catch (err) {
     setLabStatus(`Load failed: ${(err as Error).message}`, 'err');
   }
+}
+
+// 1-Click Built-in 3D Sample Swaps (Duck / Alien / Shiba)
+for (const btn of sampleBtns) {
+  btn.addEventListener('click', () => {
+    const kind = btn.dataset.sample as 'duck' | 'alien' | 'shiba';
+    const names = { duck: 'Rubber Duck', alien: '3-Eye Alien', shiba: 'Mochi Shiba' };
+    const model = buildSampleCustom3D(kind);
+    engine.applyCustomModel(model, names[kind]);
+    setLabStatus(`Swapped with 3D "${names[kind]}"! You can also drop any .GLB / .FBX file.`, 'ok');
+  });
 }
 
 modelDropZone.addEventListener('click', () => modelFileInput.click());
@@ -228,14 +311,44 @@ modelDropZone.addEventListener('dragover', (e) => {
 modelDropZone.addEventListener('dragleave', () => modelDropZone.classList.remove('dragover'));
 modelDropZone.addEventListener('drop', (e) => {
   e.preventDefault();
+  e.stopPropagation();
   modelDropZone.classList.remove('dragover');
+  canvasDropOverlay.classList.add('hidden');
   const f = e.dataTransfer?.files?.[0];
   if (f) handleCustomFile(f);
 });
 
+// Direct Drag-and-Drop ANYWHERE onto the 3D game canvas (replaces the animal right under the cursor!)
+let dragDepth = 0;
+stageFrame.addEventListener('dragenter', (e) => {
+  if (e.dataTransfer?.types?.includes('Files')) {
+    e.preventDefault();
+    dragDepth++;
+    canvasDropOverlay.classList.remove('hidden');
+  }
+});
+stageFrame.addEventListener('dragover', (e) => {
+  if (e.dataTransfer?.types?.includes('Files')) {
+    e.preventDefault();
+  }
+});
+stageFrame.addEventListener('dragleave', () => {
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) canvasDropOverlay.classList.add('hidden');
+});
+stageFrame.addEventListener('drop', (e) => {
+  dragDepth = 0;
+  canvasDropOverlay.classList.add('hidden');
+  const f = e.dataTransfer?.files?.[0];
+  if (f) {
+    e.preventDefault();
+    handleCustomFile(f, { x: e.clientX, y: e.clientY });
+  }
+});
+
 btnRestoreModel.addEventListener('click', () => {
-  engine.setCustomCreatureModel(null, null);
-  setLabStatus('Restored built-in Pocket Buddy!', 'ok');
+  engine.clearCustomModels('all');
+  setLabStatus('Restored all built-in squishy buddies!', 'ok');
 });
 
 document.addEventListener('fullscreenchange', () => {
