@@ -1,13 +1,7 @@
 import './styles.css';
 import { audio } from './game/audio';
 import { CapyminoEngine } from './game/CapyminoEngine';
-import {
-  buildSampleCustom3D,
-  isElongatedLoafModel,
-  loadCustom3DFile,
-  loadCustom3DUrl,
-  Sample3DKind,
-} from './game/modelLoader';
+import { buildSampleCustom3D, loadCustom3DFile, Sample3DKind } from './game/modelLoader';
 import {
   AnimalTheme,
   CustomModelPose,
@@ -47,7 +41,6 @@ const labDrawer = document.getElementById('lab-drawer')!;
 const customTargetSelect = document.getElementById('custom-target-select') as HTMLSelectElement;
 const modelDropZone = document.getElementById('model-drop-zone')!;
 const modelFileInput = document.getElementById('model-file-input') as HTMLInputElement;
-const btnSausageCapy = document.getElementById('btn-sausage-capy') as HTMLButtonElement;
 const sampleBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sample]'));
 const styleBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-style]'));
 const poseBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-pose]'));
@@ -266,18 +259,10 @@ btnCustomRot.addEventListener('click', () => {
   engine.updateCustomSettings({ rotDelta: 90 });
 });
 
-let scaleDebounce: number | null = null;
 customScaleSlider.addEventListener('input', () => {
   const v = Number(customScaleSlider.value);
   customScaleVal.textContent = `${v.toFixed(2)}x`;
-  if (engine.customStyle === 'bend') {
-    if (scaleDebounce !== null) window.clearTimeout(scaleDebounce);
-    scaleDebounce = window.setTimeout(() => {
-      engine.updateCustomSettings({ scale: v });
-    }, 90);
-  } else {
-    engine.updateCustomSettings({ scale: v });
-  }
+  engine.updateCustomSettings({ scale: v });
 });
 
 function setLabStatus(text: string, kind: 'normal' | 'ok' | 'err' = 'normal') {
@@ -291,35 +276,16 @@ async function handleCustomFile(file: File, dropPoint?: { x: number; y: number }
   try {
     const model = await loadCustom3DFile(file);
     const label = file.name.replace(/\.[^.]+$/, '');
-    const autoBend = isElongatedLoafModel(model);
-    const styleOverride = autoBend ? 'bend' : undefined;
     if (dropPoint) {
-      engine.applyCustomModelAtPoint(model, label, dropPoint.x, dropPoint.y, styleOverride);
+      engine.applyCustomModelAtPoint(model, label, dropPoint.x, dropPoint.y);
     } else {
-      engine.applyCustomModel(model, label, undefined, styleOverride);
+      engine.applyCustomModel(model, label);
     }
-    setLabStatus(
-      autoBend
-        ? `Auto-bent long model "${label}" into I / L / Z shapes! Use Turn Front 90° to flip head/tail.`
-        : `Applied "${label}"! Try Bend L/Z, Plush, Squad, or Hero styles!`,
-      'ok'
-    );
+    setLabStatus(`Applied "${label}"! Try Plush / Squad / Hero styles or Turn Front 90°!`, 'ok');
   } catch (err) {
     setLabStatus(`Load failed: ${(err as Error).message}`, 'err');
   }
 }
-
-// Featured 1-Click Sausage Capybara Auto-Bend GLB Preset!
-btnSausageCapy.addEventListener('click', async () => {
-  setLabStatus('Loading Sausage Capybara GLB & bending along L / Z / I curves...');
-  try {
-    const model = await loadCustom3DUrl('./models/sausage-capybara.glb');
-    engine.applyCustomModel(model, 'Sausage Capy', undefined, 'bend');
-    setLabStatus('Auto-bent "Sausage Capy" into every I / L / Z / 1×1 shape! Try Level 2–6 or Pet mode!', 'ok');
-  } catch (err) {
-    setLabStatus(`Preset load failed: ${(err as Error).message}`, 'err');
-  }
-});
 
 // 1-Click Built-in 3D Character Swaps (Duck / Shiba / Panda / Alien)
 for (const btn of sampleBtns) {
@@ -332,9 +298,8 @@ for (const btn of sampleBtns) {
       alien: 'Toy Alien',
     };
     const model = buildSampleCustom3D(kind);
-    const preferredStyle = engine.customStyle === 'bend' ? 'plush' : engine.customStyle;
-    engine.applyCustomModel(model, names[kind], undefined, preferredStyle);
-    setLabStatus(`Swapped with 3D "${names[kind]}"! Try switching Bend L/Z / Plush / Squad / Hero styles.`, 'ok');
+    engine.applyCustomModel(model, names[kind]);
+    setLabStatus(`Swapped with 3D "${names[kind]}"! Try switching Plush / Squad / Hero styles.`, 'ok');
   });
 }
 

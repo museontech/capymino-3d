@@ -322,14 +322,10 @@ export class CapyminoEngine {
   public applyCustomModel(
     model: THREE.Object3D,
     name: string,
-    targetOverride?: string,
-    styleOverride?: CustomModelStyle
+    targetOverride?: string
   ) {
     this.activeCustomModel = model;
     this.activeCustomName = name;
-    if (styleOverride !== undefined) {
-      this.customStyle = styleOverride;
-    }
     const target = targetOverride ?? this.customTarget;
 
     const cfg: CustomModelConfig = {
@@ -359,25 +355,18 @@ export class CapyminoEngine {
         : target === 'baby'
         ? 'the 1×1 Pocket Buddy'
         : `"${this.pieces.find((x) => x.bp.id === target)?.bp.label ?? 'buddy'}"`;
-    const styleNote = this.customStyle === 'bend' ? ' (Auto-Bend L/Z)' : '';
-    this.showToast(`✨ Replaced ${scopeLabel} with 3D "${name}"${styleNote}!`, 2.8);
+    this.showToast(`✨ Replaced ${scopeLabel} with 3D "${name}"!`, 2.8);
     this.emitHud();
   }
 
   /** Direct drag-and-drop file onto a specific screen coordinate on the 3D canvas! */
-  public applyCustomModelAtPoint(
-    model: THREE.Object3D,
-    name: string,
-    clientX: number,
-    clientY: number,
-    styleOverride?: CustomModelStyle
-  ) {
+  public applyCustomModelAtPoint(model: THREE.Object3D, name: string, clientX: number, clientY: number) {
     const picked = this.pickPiece(clientX, clientY);
     if (picked) {
       this.customTarget = picked.bp.id;
-      this.applyCustomModel(model, name, picked.bp.id, styleOverride);
+      this.applyCustomModel(model, name, picked.bp.id);
     } else {
-      this.applyCustomModel(model, name, this.customTarget, styleOverride);
+      this.applyCustomModel(model, name, this.customTarget);
     }
   }
 
