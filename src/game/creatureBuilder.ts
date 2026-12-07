@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { AnimalTheme, CellCoord, CustomModelConfig, ExpressionState } from './types';
 import { extractModelSwatches } from './modelLoader';
+import { buildBentPolyominoModel } from './splineBend';
+
+const BEND_COAT_TINTS = [0xffffff, 0xfff1de, 0xd9c2b2, 0xffe6cc, 0xebd8c4];
 
 export interface CreatureVisual {
   root: THREE.Group;
@@ -647,11 +650,18 @@ export function buildCreatureVisual(
 
   /**
    * High-craft external / 1-click 3D model replacement across ANY polyomino shape!
-   * - `plush` (default): seamless silky capsule-bridged color-matched mochi plush body + 3D hero cleanly nestled at the head!
+   * - `bend`: true spline vertex-bending — bends a long sausage/loaf 3D model cleanly into I, L, Z, U, 2x2 & 1x1 shapes while locking head/tail proportions!
+   * - `plush`: seamless silky capsule-bridged color-matched mochi plush body + 3D hero cleanly nestled at the head!
    * - `squad`: thick rounded pastel macaron cloud-cushion + Hero Leader & lively smaller Chibi Buddies on every cell!
    * - `showcase`: rounded pastel macaron cushion + ONE full-size, zero-distortion 3D Hero Figurine anchored on the central cell!
    */
   const setCustomModel = (config: CustomModelConfig | null) => {
+    // Cleanly dispose any previously cloned bent geometries to prevent GPU leaks on large Meshy GLBs
+    customSlot.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh && obj.userData.isBentClone) {
+        (obj as THREE.Mesh).geometry.dispose();
+      }
+    });
     while (customSlot.children.length > 0) {
       customSlot.remove(customSlot.children[0]);
     }
@@ -662,6 +672,19 @@ export function buildCreatureVisual(
     }
 
     const { model, style, pose, rotDeg, scale: userScale } = config;
+
+    if (style === 'bend') {
+      const bent = buildBentPolyominoModel(model, coords, headIdx, tailIdx, {
+        rotDeg,
+        userScale,
+        coatTintHex: BEND_COAT_TINTS[variantIndex % BEND_COAT_TINTS.length],
+      });
+      customSlot.add(bent);
+      customSlot.visible = true;
+      bodyGroup.visible = false;
+      return;
+    }
+
     const swatches = extractModelSwatches(model);
     const sw = swatches[variantIndex % swatches.length];
 

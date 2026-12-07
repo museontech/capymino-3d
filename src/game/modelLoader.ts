@@ -6,6 +6,26 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 const gltfLoader = new GLTFLoader();
 const fbxLoader = new FBXLoader();
 const objLoader = new OBJLoader();
+const cachedUrlModels = new Map<string, THREE.Object3D>();
+
+export async function loadCustom3DUrl(url: string): Promise<THREE.Object3D> {
+  const hit = cachedUrlModels.get(url);
+  if (hit) return hit;
+  const gltf = await gltfLoader.loadAsync(url);
+  const polished = polishImportedModel(gltf.scene);
+  cachedUrlModels.set(url, polished);
+  return polished;
+}
+
+/** Detects whether a 3D model is an elongated horizontal sausage/loaf ideal for spline Bend Fit! */
+export function isElongatedLoafModel(model: THREE.Object3D): boolean {
+  const box = new THREE.Box3().setFromObject(model);
+  const sz = new THREE.Vector3();
+  box.getSize(sz);
+  const longH = Math.max(sz.x, sz.z);
+  const shortH = Math.max(0.001, Math.min(sz.x, sz.z));
+  return longH / shortH >= 1.42;
+}
 
 export type Sample3DKind = 'duck' | 'shiba' | 'panda' | 'alien';
 
